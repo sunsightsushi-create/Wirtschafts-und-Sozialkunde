@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WISO-Quiz — Neu</title>
+  <style>
+    body{font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(180deg,#020617 0%,#0f172a 100%);color:#e6eef6;margin:0;padding:18px}
+    .app{max-width:900px;margin:18px auto;padding:18px}
+    .card{background:rgba(255,255,255,0.04);padding:16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.5)}
+    header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+    h1{font-size:20px;margin:0}
+    .timerBox{font-size:20px;font-weight:700;padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:10px}
+    .question{font-size:18px;margin-bottom:8px;font-weight:600}
+    .choices{display:flex;flex-direction:column;gap:10px}
+    label.choice{display:flex;gap:12px;align-items:flex-start;padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);cursor:pointer}
+    input[type=radio],input[type=checkbox]{transform:scale(1.05);margin-top:3px}
+    .controls{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+    button{background:#0ea5e9;border:0;padding:10px 14px;border-radius:10px;color:#012;cursor:pointer;font-weight:600;transition:0.15s}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.15);color:var(--white)}
+    .progressWrap{margin-top:12px}
+    .progress{height:12px;background:rgba(255,255,255,0.06);border-radius:999px;overflow:hidden}
+    .bar{height:100%;background:linear-gradient(90deg,#0ea5e9,#22d3ee);width:0%}
+    .results{margin-top:16px}
+    .statsBox{margin-top:12px;padding:14px;background:rgba(255,255,255,0.03);border-radius:10px}
+    .explanation{margin-top:12px;padding:10px;border-left:4px solid #22d3ee;background:rgba(255,255,255,0.03);border-radius:6px}
+    .correctAnswer{background:rgba(74,222,128,0.08);padding:10px;border-radius:8px;margin-top:10px;border-left:5px solid #4ade80}
+    .wrongAnswer{background:rgba(248,113,113,0.06);padding:10px;border-radius:8px;margin-top:10px;border-left:5px solid #f87171}
+    .small{color:#94a3b8;font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>WISO-Quiz — Fachkraft Gastronomie</h1>
+        <div class="small">Mit Zeitlimit, Statistiken & gemischten Fragen</div>
+      </div>
+      <div style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+        <div class="timerBox" id="timer">60:00</div>
+        <div class="small">Frage <span id="qCounter">1 / 30</span></div>
+      </div>
+    </header>
+
+    <main class="card">
+      <div id="questionArea"></div>
+
+      <div class="progressWrap">
+        <div class="progress"><div class="bar" id="progressBar"></div></div>
+      </div>
+
+      <div class="controls">
+        <button id="restartBtn" class="ghost">🔄 Neu starten</button>
+        <button id="prevBtn" class="ghost">◀ Zurück</button>
+        <button id="nextBtn">Weiter ▶</button>
+        <button id="submitBtn" class="ghost">Prüfung beenden</button>
+      </div>
+
+      <div class="results" id="resultsArea" style="display:none"></div>
+    </main>
+  </div>
+
+<script>
+/* --- Utilities --- */
+function shuffle(a){return a.map(x=>({x, r:Math.random()})).sort((a,b)=>a.r-b.r).map(o=>o.x)}
+function pad(n){return String(n).padStart(2,'0')}
+function fmtTime(s){const m=Math.floor(s/60),sec=s%60;return pad(m)+':'+pad(sec)}
+function normalizeNumberText(t){ if(t===undefined||t===null) return ''; return String(t).replace(/\s+/g,'').replace(/,/g,'.') }
+function normalizeText(t){ return String(t).replace(/\s+/g,'').toLowerCase() }
+
+/* --- Questions (30) --- */
+const QUESTIONS = shuffle([
+  {id:1,type:'single',q:'Welches Gesetz regelt die Inhalte und Durchführung der dualen Berufsausbildung?',opts:['Bürgerliches Gesetzbuch','Berufsbildungsgesetz','Arbeitsschutzgesetz','Handelsgesetzbuch','Tarifvertragsgesetz'],a:[1],explain:'Das Berufsbildungsgesetz (BBiG) regelt die duale Berufsausbildung.'},
+  {id:2,type:'single',q:'Welche Vereinbarung darf in den Ausbildungsvertrag aufgenommen werden?',opts:['Eintritt in eine Gewerkschaft ist untersagt','Azubi muss 500 € für Arbeitskleidung zahlen','Bücherzuschuss von 100 € wird gezahlt','Konkurrenzverbot nach Ausbildung für 1 Jahr','Politische Parteimitgliedschaft muss gemeldet werden'],a:[2],explain:'Ein Bücherzuschuss ist zulässig als Nebenvereinbarung.'},
+  {id:3,type:'single',q:'Ein 17-Jähriger beginnt um 08:00 Uhr und arbeitet bis 16:30 Uhr. Wann muss spätestens die erste Pause beginnen?',opts:['10:30','11:00','11:30','12:00','12:30'],a:[4],explain:'Bei mehr als 6 Stunden Arbeitszeit muss die Pause spätestens eine Stunde vor Schluss liegen; nach JArbSchG erste Pause spätestens nach 4,5 Stunden; Start 08:00 → 12:30 ist zu spät; praktische Vorgaben: erste Pause spätestens nach 4,5 Stunden = 12:30.'},
+  {id:4,type:'single',q:'Ein Ausbildungsvertrag beginnt am 01.09.2025, maximale Probezeit. Wann endet die Probezeit?',opts:['30.09.2025','31.10.2025','30.11.2025','31.12.2025','28.02.2026'],a:[2],explain:'Maximale Probezeit bei Ausbildungsverträgen nach BBiG: 4 Monate → endet 30.11.2025.'},
+  {id:5,type:'single',q:'Welche Aussage zu Rechten und Pflichten ist richtig?',opts:['Azubis müssen regelmäßig Berichtsheft führen','Vergütung darf jedes Jahr sinken','Betrieb muss Azubi zur Berufsschule freistellen, aber ohne Lohnfortzahlung','Ausbilder darf private SMS des Azubis kontrollieren','Azubi muss Überstunden immer leisten'],a:[0],explain:'Das Führen des Ausbildungsnachweises/ Berichtsheftes ist Pflicht.'},
+  {id:6,type:'multiple',q:'Welche 2 Dokumente enthalten Ausbildungsinhalte?',opts:['Arbeitsvertrag','Ausbildungsrahmenplan','Manteltarifvertrag','Rahmenlehrplan','Steueridentifikationsbescheinigung'],a:[1,3],explain:'Ausbildungsrahmenplan und der schulische Rahmenlehrplan legen Inhalte fest.'},
+  {id:7,type:'numeric',q:'Die Auszubildende Lara erhält in 4 Modulen folgende Punkte: 85,80,90,75. Durchschnitt?',a:[82.5],explain:'(85+80+90+75)/4 = 330/4 = 82.5'},
+  {id:8,type:'single',q:'In welchem Fall verstößt ein Arbeitnehmer gegen seine Pflichten?',opts:['Krankheit → AU wird eingereicht','Er macht unbezahlte Überstunden','Er kommt wiederholt zu spät','Er nutzt Urlaub für Nebenjob','Er meldet Streit im Team nicht'],a:[2],explain:'Wiederholtes Zuspätkommen stellt eine Pflichtverletzung dar.'},
+  {id:9,type:'multiple',q:'Welche zwei Tarifvertragsparteien verhandeln Tarifverträge?',opts:['Bund','Gewerkschaft','Betriebsrat','Arbeitgeberverband','IHK'],a:[1,3],explain:'Tarifverträge werden zwischen Gewerkschaften und Arbeitgeberverbänden verhandelt.'},
+  {id:10,type:'single',q:'Gegen welchen Grundsatz verstößt der Bundestag, wenn er Löhne gesetzlich festlegt?',opts:['Tarifautonomie','Allgemeinverbindlichkeit','Vertragsfreiheit','Friedenspflicht','Gleichbehandlungsgrundsatz'],a:[0],explain:'Tarifautonomie schützt das Recht der Tarifparteien, Löhne selbst zu vereinbaren.'},
+  {id:11,type:'numeric',q:'Ein Tariflohn steigt von 2.400 € auf 2.472 €. Um wie viel Prozent ist der Lohn gestiegen?',a:[3],explain:'(2472-2400)/2400 = 72/2400 = 0.03 = 3%' },
+  {id:12,type:'single',q:'Welche Aussage zur Lohnsteuer ist richtig?',opts:['Azubis zahlen nie Lohnsteuer','Minderjährige zahlen keine Lohnsteuer','Lohnsteuer fällt erst ab Überschreiten des Grundfreibetrags an','Lohnsteuer wird nur im öffentlichen Dienst erhoben','Arbeitgeber übernimmt Lohnsteuer für Azubis'],a:[2],explain:'Lohnsteuerpflicht entsteht erst, wenn das Einkommen den Grundfreibetrag übersteigt.'},
+  {id:13,type:'single',q:'Welche Person darf nicht an einem Samstag arbeiten?',opts:['17-jährige Floristin bei Seminar im Hotel','16-jähriger Azubi in Bäckerei','17-jähriger im Kino','16-jähriger Bankazubi beim IT-Update','17-jährige im Einzelhandel'],a:[3],explain:'16-Jährige dürfen nur in bestimmten Ausnahmefällen an Samstagen eingesetzt werden; in Prüfungsaufgaben ist häufig die 16-Jährige in Bank nicht zulässig.'},
+  {id:14,type:'single',q:'Welche Aussage zur Mutterschutzfrist stimmt?',opts:['6 Wochen vor & 6 Wochen nach Geburt','6 Wochen vor & 8 Wochen nach Geburt','8 Wochen vor & 8 Wochen nach Geburt','8 Wochen vor & 12 Wochen nach Geburt','Nur 4 Wochen vorher'],a:[1],explain:'Mutterschutz: 6 Wochen vor und 8 Wochen nach der Geburt (bei Früh- oder Mehrlingsgeburten 12 Wochen nach).'},
+  {id:15,type:'numeric',q:'Berechne den anteiligen Urlaub: Eintritt 01.09., 30 Urlaubstage/Jahr. Wie viel Urlaub im Eintrittsjahr?',a:[10],explain:'Für Eintritt nach 30.06. gilt anteilig: Sept–Dez = 4 Monate → 30*(4/12)=10 Tage.'},
+  {id:16,type:'single',q:'Wer darf in den Betriebsrat gewählt werden?',opts:['Nur Volljährige','Jeder Arbeitnehmer ab 16','Nur Arbeitnehmer mit 6 Monaten Betriebszugehörigkeit','Niemand unter 18','Nur Gewerkschaftsmitglieder'],a:[2],explain:'Wählbar sind Arbeitnehmer, die dem Betrieb angehören und üblicherweise eine gewisse Zugehörigkeit haben; Prüfungen nutzen oft 6 Monate.'},
+  {id:17,type:'multiple',q:'Welche 2 Rechte hat ein Käufer bei einem Sachmangel zuerst?',opts:['Rücktritt','Nacherfüllung','Preisminderung','Schadensersatz','Nachlieferung'],a:[1,2],explain:'Vorrangig: Nacherfüllung (Reparatur/Lieferung) oder Preisminderung bzw. Rücktritt bei erfolgloser Nacherfüllung.'},
+  {id:18,type:'single',q:'Welches Prinzip beschreibt die Finanzierung der gesetzlichen Krankenversicherung am besten?',opts:['Äquivalenzprinzip','Solidarprinzip','Kostendeckungsprinzip','Verursacherprinzip','Freiwilligkeitsprinzip'],a:[1],explain:'Die gesetzliche KV basiert auf dem Solidarprinzip.'},
+  {id:19,type:'text',q:'Probezeitkündigung: Kündigung am 04.03., Frist 2 Wochen. Welcher Tag ist letzter Arbeitstag? (TT.MM.)',a:['18.03','18.3','18.03.','18.3.'],explain:'04.03 + 14 Tage = 18.03 (letzter Arbeitstag).'},
+  {id:20,type:'single',q:'Welches Dokument ist für die Teilnahme an der Abschlussprüfung Pflicht?',opts:['Ausbildungsnachweis','Krankenkassenkarte','Schulzeugnis','Personalausweis','Sozialversicherungsausweis'],a:[0],explain:'Das Berichtsheft/Ausbildungsnachweis ist Prüfungsunterlage; meist Pflicht.'},
+  {id:21,type:'single',q:'Welche Aussage zum dualen System ist korrekt?',opts:['Ausbildung nur im Betrieb','Nur die Berufsschule bewertet','Ausbildung in Betrieb & Berufsschule','Azubi darf nur 20 Stunden arbeiten','Prüfungen stellt die Berufsschule'],a:[2],explain:'Dual: Ausbildung in Betrieb und Berufsschule.'},
+  {id:22,type:'single',q:'Wann darf ein Arbeitgeber fristlos kündigen?',opts:['Mitarbeiter kommt zweimal zu spät','Mitarbeiter gibt Betriebsgeheimnisse weiter','Mitarbeiter arbeitet langsam','Mitarbeiter nimmt 1 Tag unentschuldigt frei','Mitarbeiter lehnt Überstunden ab'],a:[1],explain:'Weitergabe von Betriebsgeheimnissen ist ein wichtiger Grund für fristlose Kündigung.'},
+  {id:23,type:'single',q:'Arbeitszeit 08:00–17:00 Pausen 09:00–09:15 & 13:00–13:30. Ist das nach JArbSchG für Jugendliche erlaubt?',opts:['Ja','Nein – Frühstückspause zu früh','Nein – Frühstückspause zu kurz','Nein – tägliche Arbeitszeit zu lang','Nein – Mittagspause zu früh'],a:[2],explain:'Frühstückspause 15 Minuten gilt nicht als ausreichende Ruhepause; somit zu kurz.'},
+  {id:24,type:'single',q:'Welche Leistung ist freiwillig vom Arbeitgeber?',opts:['Gesetzlicher Mindesturlaub','Ruhepausen','Betriebliche Altersvorsorge (wenn nicht tariflich)','Sozialversicherungsbeiträge','Unfallversicherung'],a:[2],explain:'Betriebsrenten sind oft freiwillig, sofern nicht tarifvertraglich geregelt.'},
+  {id:25,type:'single',q:'Welche Voraussetzung braucht ein Ausbilder?',opts:['mind. 5 Jahre Erfahrung','Mitglied einer Gewerkschaft','Persönliche & fachliche Eignung','Abitur','Studium'],a:[2],explain:'Ausbilder müssen fachlich und persönlich geeignet sein (AEVO).'},
+  {id:26,type:'single',q:'Was passiert, wenn ein Azubi die Abschlussprüfung nicht besteht?',opts:['Vertrag endet sofort','Azubi darf immer verlängern','Verlängerung bis zum nächsten Prüfungstermin möglich','Automatisch Übernahme','Muss Betrieb wechseln'],a:[2],explain:'Verlängerung der Ausbildung bis zum nächsten Prüfungstermin ist möglich (mit Zustimmung).'},
+  {id:27,type:'single',q:'Eine 17-Jährige kauft ein Handy für 800 €. Der Vater ist dagegen. Was gilt?',opts:['Kauf ist gültig','Kauf ist schwebend unwirksam','Kauf gilt wegen Taschengeldparagraph','Verkäufer muss zurücknehmen + Schadenersatz','Minderjährige dürfen alles kaufen'],a:[1],explain:'17-jährige sind beschränkt geschäftsfähig → Kauf bedarf Zustimmung der Eltern; ohne Zustimmung schwebend unwirksam.'},
+  {id:28,type:'single',q:'Welches Organ vertritt Arbeitnehmer betrieblich?',opts:['Arbeitsagentur','Gewerkschaft','Betriebsrat','Arbeitgeberverband','Kammer'],a:[2],explain:'Der Betriebsrat vertritt die Interessen der Arbeitnehmer im Betrieb.'},
+  {id:29,type:'numeric',q:'Brutto 1.000 €, Arbeitnehmeranteil RV 9,3%. Wie viel Euro zahlt der Arbeitnehmer?',a:[93],explain:'1000 * 0.093 = 93 €.'},
+  {id:30,type:'single',q:'Welche Aussage ist korrekt?',opts:['Mutterschutz verbietet Schwangerschaft','Tarifverträge gelten nur für Gewerkschaftsmitglieder','Arbeitsschutz schützt Gesundheit der Beschäftigten','Azubis müssen keinen Urlaub bekommen','In Probezeit gelten keine Gesetze'],a:[2],explain:'Arbeitsschutz dient dem Schutz der Gesundheit.'}
+]);
+
+/* --- State --- */
+let state = { index:0, answers:{} }; // no persistence
+
+/* --- Timer --- */
+let timeLeft = 60*60; // seconds
+let timerInterval;
+function startTimer(){
+  clearInterval(timerInterval);
+  document.getElementById('timer').textContent = fmtTime(timeLeft);
+  timerInterval = setInterval(()=>{
+    timeLeft--;
+    document.getElementById('timer').textContent = fmtTime(timeLeft);
+    if(timeLeft <= 0){
+      clearInterval(timerInterval);
+      finishAndShowResults();
+    }
+  },1000);
+}
+
+/* --- Render --- */
+function render(){
+  const q = QUESTIONS[state.index];
+  document.getElementById('qCounter').textContent = `${state.index+1} / ${QUESTIONS.length}`;
+  const area = document.getElementById('questionArea');
+  area.innerHTML = '';
+
+  const qbox = document.createElement('div');
+  const qe = document.createElement('div');
+  qe.className = 'question';
+  qe.textContent = (state.index+1) + '. ' + q.q;
+  qbox.appendChild(qe);
+
+  const choices = document.createElement('div');
+  choices.className = 'choices';
+
+  if(q.type === 'single' || q.type === 'multiple'){
+    q.opts.forEach((opt,i)=>{
+      const lab = document.createElement('label');
+      lab.className = 'choice';
+      const inp = document.createElement('input');
+      inp.type = q.type === 'single' ? 'radio' : 'checkbox';
+      inp.name = 'opt';
+      inp.value = i;
+      // restore selection if any
+      if(state.answers[q.id]){
+        if(q.type === 'single') inp.checked = state.answers[q.id][0] === i;
+        else inp.checked = state.answers[q.id].includes(i);
+      }
+      const span = document.createElement('span');
+      span.textContent = ' ' + opt;
+      lab.appendChild(inp);
+      lab.appendChild(span);
+      choices.appendChild(lab);
+    });
+  } else {
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.style.padding = '10px';
+    inp.style.width = '200px';
+    inp.value = state.answers[q.id] || '';
+    choices.appendChild(inp);
+  }
+
+  qbox.appendChild(choices);
+  area.appendChild(qbox);
+  updateProgress();
+}
+
+/* --- Save answer --- */
+function saveAnswer(){
+  const q = QUESTIONS[state.index];
+  const inputs = document.querySelectorAll('#questionArea input');
+  if(q.type === 'single'){
+    const chosen = [...inputs].find(i=>i.checked);
+    if(chosen) state.answers[q.id] = [parseInt(chosen.value)];
+    else delete state.answers[q.id];
+  } else if(q.type === 'multiple'){
+    const chosen = [...inputs].filter(i=>i.checked).map(i=>parseInt(i.value));
+    if(chosen.length) state.answers[q.id] = chosen;
+    else delete state.answers[q.id];
+  } else { // numeric or text
+    const val = inputs[0].value.trim();
+    if(val !== '') state.answers[q.id] = val;
+    else delete state.answers[q.id];
+  }
+  updateProgress();
+}
+
+/* --- Progress bar --- */
+function updateProgress(){
+  // percent by index position (how far through) - optional could be based on answered count
+  const pct = Math.round((state.index+1) / QUESTIONS.length * 100);
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+
+/* --- Grading --- */
+function grade(){
+  let correct = 0;
+  const perQuestion = QUESTIONS.map(q=>{
+    const ans = state.answers[q.id];
+    let ok = false;
+    if(!ans) return {ok:false, your: null};
+    if(q.type === 'single') ok = q.a.includes(ans[0]);
+    else if(q.type === 'multiple') ok = JSON.stringify(q.a.slice().sort()) === JSON.stringify(ans.slice().sort());
+    else if(q.type === 'numeric'){
+      const user = normalizeNumberText(ans);
+      const corr = normalizeNumberText(String(q.a[0]));
+      const userNum = parseFloat(user), corrNum = parseFloat(corr);
+      if(!isNaN(userNum) && !isNaN(corrNum)) ok = Math.abs(userNum - corrNum) < 0.001;
+      else ok = user === corr;
+    }
+    else if(q.type === 'text') ok = q.a.map(x=>normalizeText(x)).includes(normalizeText(ans));
+    if(ok) correct++;
+    return {ok, your: ans};
+  });
+  return {correct, perQuestion};
+}
+
+/* --- Show detailed results --- */
+function finishAndShowResults(){
+  saveAnswer();
+  clearInterval(timerInterval);
+  const results = grade();
+  const r = document.getElementById('resultsArea');
+  r.style.display = 'block';
+  r.innerHTML = '';
+
+  const stats = document.createElement('div');
+  stats.className = 'statsBox';
+  stats.innerHTML = `<h3>Ergebnis: ${results.correct} / ${QUESTIONS.length}</h3>
+                     <p>Richtig beantwortet: <strong>${results.correct}</strong></p>
+                     <p>Falsch/Unbeantwortet: <strong>${QUESTIONS.length - results.correct}</strong></p>`;
+  r.appendChild(stats);
+
+  QUESTIONS.forEach((q, i)=>{
+    const entry = document.createElement('div');
+    const ans = state.answers[q.id];
+    let isOk = false;
+    if(ans){
+      if(q.type === 'single') isOk = q.a.includes(ans[0]);
+      else if(q.type === 'multiple') isOk = JSON.stringify(q.a.slice().sort()) === JSON.stringify(ans.slice().sort());
+      else if(q.type === 'numeric'){
+        const user = normalizeNumberText(ans);
+        const corr = normalizeNumberText(String(q.a[0]));
+        const userNum = parseFloat(user), corrNum = parseFloat(corr);
+        if(!isNaN(userNum) && !isNaN(corrNum)) isOk = Math.abs(userNum - corrNum) < 0.001;
+        else isOk = user === corr;
+      } else if(q.type === 'text') isOk = q.a.map(x=>normalizeText(x)).includes(normalizeText(ans));
+    }
+    entry.className = isOk ? 'correctAnswer' : 'wrongAnswer';
+
+    // question + correct + your
+    const correctText = q.opts ? q.a.map(ai=>q.opts[ai]).join('; ') : (Array.isArray(q.a) ? q.a.join(', ') : String(q.a));
+    const yourText = ans ? (Array.isArray(ans) ? (q.opts ? ans.map(i=>q.opts[i]).join('; ') : ans.join(', ')) : String(ans)) : '—';
+
+    entry.innerHTML = `<strong>${i+1}. ${q.q}</strong>
+                       <div style="margin-top:6px"><strong>Richtig:</strong> ${correctText}</div>
+                       <div style="margin-top:4px"><strong>Deine Antwort:</strong> ${yourText}</div>
+                       <div style="margin-top:6px"><em>${q.explain || ''}</em></div>`;
+    r.appendChild(entry);
+  });
+
+  // scroll to results
+  r.scrollIntoView({behavior:'smooth'});
+}
+
+/* --- Buttons / Navigation --- */
+document.getElementById('nextBtn').addEventListener('click', ()=>{
+  saveAnswer();
+  if(state.index < QUESTIONS.length - 1){
+    state.index++;
+    render();
+  } else {
+    finishAndShowResults();
+  }
+});
+document.getElementById('prevBtn').addEventListener('click', ()=>{
+  saveAnswer();
+  if(state.index > 0){
+    state.index--;
+    render();
+  }
+});
+document.getElementById('submitBtn').addEventListener('click', ()=>{
+  finishAndShowResults();
+});
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  if(!confirm('Quiz wirklich neu starten? Alle Antworten gehen verloren.')) return;
+  clearInterval(timerInterval);
+  state = { index: 0, answers: {} };
+  timeLeft = 60*60;
+  document.getElementById('resultsArea').innerHTML = '';
+  document.getElementById('resultsArea').style.display = 'none';
+  render();
+  startTimer();
+});
+
+/* --- Start --- */
+render();
+startTimer();
+</script>
+</body>
+</html>
